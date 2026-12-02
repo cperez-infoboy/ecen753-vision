@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>La máquina aprende a mirar · La lupa que recorre la foto — ECEN753</title>
+<style>
+  :root {
+    --tinta: #1e2a2e;
+    --tinta-suave: #5b6b70;
+    --fondo: #faf9f7;
+    --panel: #ffffff;
+    --linea: #0e5c63;
+    --borde: #e3e0db;
+    --positivo: #0e8a6d;
+    --negativo: #b33326;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--fondo); color: var(--tinta);
+    padding: 18px 22px 40px; max-width: 1180px; margin: 0 auto; line-height: 1.5;
+  }
+  header { border-bottom: 3px solid var(--linea); padding-bottom: 10px; margin-bottom: 4px; }
+  header h1 { font-size: 1.45rem; letter-spacing: .2px; }
+  header p { color: var(--tinta-suave); font-size: .95rem; margin-top: 2px; }
+  .nota-local { font-size: .8rem; color: var(--tinta-suave); margin: 8px 0 2px; }
+
+  section { background: var(--panel); border: 1.5px solid var(--borde); border-radius: 10px; padding: 14px 18px 16px; margin-top: 14px; }
+  section h2 { font-size: 1.1rem; color: var(--linea); }
+  section .sub { color: var(--tinta-suave); font-size: .92rem; margin: 2px 0 10px; }
+  .fila { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .bloque { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  .bloque .rotulo { font-size: .82rem; color: var(--tinta-suave); text-align: center; max-width: 300px; }
+  canvas.pix { image-rendering: pixelated; border: 1px solid var(--borde); border-radius: 4px; background: #fff; }
+
+  .numeros { display: grid; grid-template-columns: repeat(16, 25px); gap: 1px; font-size: 10.5px; font-variant-numeric: tabular-nums; text-align: center; }
+  .numeros span { background: #f4f2ee; border-radius: 2px; padding: 2px 0; color: var(--tinta-suave); }
+  .mapa { display: grid; grid-template-columns: repeat(14, 31px); gap: 1px; font-size: 10.5px; font-variant-numeric: tabular-nums; text-align: center; }
+  .mapa span { background: #f6f5f3; border-radius: 2px; padding: 6px 0; min-height: 25px; color: var(--tinta); }
+  .mapa span.vacio { color: transparent; background: #f6f5f3; }
+
+  .lupa { display: grid; grid-template-columns: repeat(3, 56px); gap: 3px; }
+  .lupa span { font-size: 1.02rem; font-weight: 700; text-align: center; padding: 8px 0; border-radius: 5px; background: #f4f2ee; font-variant-numeric: tabular-nums; }
+  .lupa span.pos { color: var(--positivo); background: #e4f3ee; }
+  .lupa span.neg { color: var(--negativo); background: #f8e9e7; }
+
+  button.accion { font-size: .95rem; padding: 8px 16px; border-radius: 9px; cursor: pointer; border: 1.5px solid var(--borde); background: #fff; color: var(--tinta); }
+  button.accion:hover { border-color: var(--linea); }
+  button.accion.ppal { background: var(--linea); border-color: var(--linea); color: #fff; font-weight: 700; }
+  button.accion:disabled { opacity: .45; cursor: default; }
+  .controles { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .controles label { font-size: .85rem; color: var(--tinta-suave); }
+  .cuenta { font-family: ui-monospace, Consolas, monospace; font-size: .82rem; background: #f4f2ee; border-radius: 8px; padding: 8px 12px; width: 312px; line-height: 1.7; min-height: 118px; }
+  .cuenta b { color: var(--linea); }
+  .estado { font-size: .94rem; margin-top: 10px; min-height: 1.5em; }
+  .estado b { color: var(--linea); }
+
+  .opciones { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; align-items: center; }
+  .opciones .etiqueta { font-size: .86rem; color: var(--tinta-suave); margin-right: 2px; }
+  .opciones button { border: 1.5px solid var(--borde); background: #fff; color: var(--tinta-suave); padding: 5px 12px; border-radius: 16px; font-size: .86rem; cursor: pointer; }
+  .opciones button.activa { background: var(--linea); border-color: var(--linea); color: #fff; font-weight: 700; }
+
+  .ficha { font-size: .92rem; line-height: 1.55; }
+  .ficha p + p { margin-top: 8px; }
+  .ficha ol { margin: 8px 0 8px 1.3em; display: grid; gap: 5px; }
+  .ficha ol li::marker { font-weight: 700; color: var(--linea); }
+  .ficha .formula { background: #f4f2ee; border-left: 3px solid var(--linea); border-radius: 0 8px 8px 0; padding: 8px 14px; margin: 10px 0; }
+  details { margin-top: 10px; border: 1px solid var(--borde); border-radius: 8px; padding: 6px 10px; }
+  summary { cursor: pointer; font-size: .87rem; color: var(--linea); font-weight: 600; }
+  .det-body { font-size: .88rem; margin-top: 6px; }
+  .det-body p + p { margin-top: 8px; }
+  .fx { font-family: ui-monospace, Consolas, monospace; font-size: .86em; background: #f4f2ee; padding: 1px 4px; border-radius: 3px; }
+
+  .barra-err { height: 18px; background: #efede9; border-radius: 7px; overflow: hidden; width: 250px; max-width: 100%; margin-top: 6px; }
+  .barra-err div { height: 100%; background: var(--negativo); width: 100%; transition: width .1s; }
+  .leyenda-mapa { font-size: .8rem; color: var(--tinta-suave); margin-top: 8px; }
+  .leyenda-mapa .sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; border: 1px solid rgba(0,0,0,.12); }
+  .camino { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .camino .bloque { gap: 3px; }
+  .camino .rotulo { font-size: .78rem; max-width: 216px; }
+  .camino .flecha { align-self: center; color: var(--tinta-suave); font-size: 1.3rem; padding: 0 0 28px; }
+  #dialOp { accent-color: var(--linea); }
+  footer { margin-top: 16px; font-size: .8rem; color: var(--tinta-suave); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>La máquina aprende a mirar · La lupa que recorre la foto</h1>
+  <p>ECEN753 · Sesión 6 · Dentro de la caja: cómo funciona una red convolucional, en una sola lupa</p>
+</header>
+<p class="nota-local">Todo ocurre en esta página, dentro de su navegador. Nada sale de este computador y no necesita internet.</p>
+
+<section>
+  <h2>1 · La foto es una planilla</h2>
+  <p class="sub">Una foto en blanco y negro es una planilla de números: cada casilla (píxel) es un número de 0 (negro) a 255 (blanco). Esta tiene solo 16 × 16 casillas para que alcancen a verse.</p>
+  <div class="opciones" id="opForma"><span class="etiqueta">Mini-foto:</span></div>
+  <div class="fila" style="margin-top:10px">
+    <div class="bloque"><canvas class="pix" id="cvFoto" width="288" height="288"></canvas><div class="rotulo">La mini-foto (16 × 16)</div></div>
+    <div class="bloque"><div class="numeros" id="grNumeros"></div><div class="rotulo">La misma foto, como la lee la máquina</div></div>
+  </div>
+</section>
+
+<section>
+  <h2>2 · La lupa: una regla con nueve pesos</h2>
+  <p class="sub">La lupa (filtro o <i>kernel</i>) es una ventanita de 3 × 3 con nueve números: los <b>pesos</b>. En cada posición multiplica lo que ve por sus números y suma todo (producto punto): entrega <b>un solo número</b>. Cada filtro busca un patrón distinto.</p>
+  <div class="opciones" id="opLupa"><span class="etiqueta">Lupa:</span></div>
+  <div class="fila" style="margin-top:10px">
+    <div class="bloque"><div class="lupa" id="gLupa"></div><div class="rotulo" id="rotLupa"></div></div>
+    <div class="ficha" style="max-width:520px">
+      <p>Los números en <b style="color:var(--positivo)">verde</b> suman y los en <b style="color:var(--negativo)">rojo</b> restan. La lupa de <b>borde vertical</b> compara el lado izquierdo de la ventanita con el derecho: si son iguales, da 0; si hay un cambio brusco de color, da un número grande.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>3 · El recorrido: la misma lupa pasa por toda la foto</h2>
+  <p class="sub">Mire la ventanita avanzar casilla por casilla. En cada paso deja un número en el mapa de la derecha. Ese mapa es «dónde encontró la lupa su patrón».</p>
+  <div class="fila">
+    <div class="bloque"><canvas class="pix" id="cvRecorrido" width="288" height="288"></canvas><div class="rotulo">La ventanita (en teal) recorre la foto</div></div>
+    <div class="bloque">
+      <div class="mapa" id="grMapa"></div>
+      <div class="rotulo">El mapa que va dejando: <b style="color:var(--positivo)">verde</b> si el número es positivo, <b style="color:var(--negativo)">rojo</b> si es negativo; más intenso = más grande</div>
+    </div>
+    <div class="bloque"><div class="cuenta" id="cuenta">Presione «Paso a paso» para ver la cuenta del primer paso.</div></div>
+  </div>
+  <div class="controles">
+    <button class="accion ppal" id="btnPaso">Paso a paso</button>
+    <button class="accion" id="btnRecorrer">Recorrer la foto</button>
+    <button class="accion" id="btnReiniciar">Reiniciar</button>
+    <label>Velocidad <input type="range" id="vel" min="20" max="400" value="320" step="10" title="Más a la derecha = más rápido"></label>
+  </div>
+  <div class="estado" id="estado"></div>
+</section>
+
+<section>
+  <h2>4 · Muchas lupas, cada una con su mapa</h2>
+  <p class="sub">Una capa no tiene un filtro: tiene decenas. Todos miran la misma foto y cada uno deja su propio mapa. Pruebe cambiar la figura para ver qué enciende cada filtro.</p>
+  <div class="opciones" id="opForma4"><span class="etiqueta">Mini-foto:</span></div>
+  <div class="fila" id="filaMapas" style="margin-top:10px"></div>
+  <div class="leyenda-mapa">
+    <span class="sw" style="background:var(--positivo)"></span>positivo &nbsp;·&nbsp;
+    <span class="sw" style="background:var(--negativo)"></span>negativo &nbsp;·&nbsp;
+    <span class="sw" style="background:#f6f5f3"></span>cero (sin cambio) &nbsp;·&nbsp;
+    línea punteada: contorno de la figura original
+  </div>
+</section>
+
+<section>
+  <h2>5 · Capas: de bordes a cosas</h2>
+  <p class="sub">La capa 2 no mira la foto: mira <b>los mapas de la capa 1</b>. Si junta «aquí hay borde vertical» con «aquí hay borde horizontal», encuentra <b>esquinas</b>. Así se arma la escalera: bordes → esquinas y texturas → partes → el concepto completo.</p>
+  <div class="opciones" id="opForma5"><span class="etiqueta">Mini-foto:</span></div>
+  <div class="fila" id="filaCapas" style="margin-top:10px"></div>
+  <p class="sub" style="margin-top:10px">En una red real hay decenas de capas apiladas; la última entrega el concepto con su puntaje: <span class="fx">person 0,87</span>.</p>
+</section>
+
+<section>
+  <h2>6 · Cómo aprende: los pesos se corrigen con ejemplos</h2>
+  <p class="sub">Al inicio los nueve pesos son <b>al azar</b> y el filtro no encuentra nada. Se le muestran fotos junto con su <b>respuesta correcta</b> (dónde están los bordes verticales), se compara con lo que entregó, y cada peso se corrige un paso pequeño en la dirección que reduce el error (descenso de gradiente). Repita muchas veces: el filtro aprende solo a buscar bordes.</p>
+  <div class="fila" style="gap:18px; align-items:center">
+    <div class="bloque"><div class="lupa" id="gLupaEnt"></div><div class="rotulo">Los 9 pesos de esta lupa</div></div>
+    <div class="bloque"><canvas class="pix" id="cvEnt" width="196" height="196"></canvas><div class="rotulo">Lo que entrega esta lupa</div></div>
+    <div class="bloque">
+      <canvas class="pix" id="cvObjetivo" width="196" height="196"></canvas>
+      <div class="rotulo">La respuesta correcta (ejemplo etiquetado)</div>
+    </div>
+    <div class="bloque" style="align-items:flex-start; max-width:260px">
+      <div style="display:flex; gap:8px; flex-wrap:wrap">
+        <button class="accion ppal" id="btnEntrenar">Entrenar esta lupa</button>
+        <button class="accion" id="btnAzar">Volver al azar</button>
+      </div>
+      <div class="rotulo" style="text-align:left; margin-top:10px">Error frente a la respuesta correcta</div>
+      <div class="barra-err"><div id="errBarra"></div></div>
+      <div class="rotulo" style="text-align:left" id="errTexto">100%</div>
+      <div class="rotulo" style="text-align:left" id="pasoTexto">corrección 0</div>
+    </div>
+  </div>
+  <p class="sub" style="margin-top:10px">Entrena con las tres mini-fotos a la vez: <b>tres ejemplos etiquetados</b>. Una red real aprende igual, pero con millones de ejemplos y millones de pesos.</p>
+  <p class="sub" style="margin-top:6px"><b>¿Qué provoca entrenar las convoluciones?</b> En una red con muchas capas, el error de la respuesta final se reparte hacia atrás (<b>retropropagación</b>) y cada capa corrige sus filtros. El resultado es el <b>descubrimiento automático de las características que permiten identificar cada imagen</b>: antes un ingeniero diseñaba filtros a mano; hoy la red descubre sola qué bordes, texturas y partes distinguen un objeto de otro.</p>
+</section>
+
+<section>
+  <h2>7 · De los mapas a la caja: cómo la red decide qué detectó</h2>
+  <p class="sub">Los pasos anteriores dejan mapas cada vez más abstractos: bordes, esquinas, partes… Falta el final: <b>cómo de ahí sale una caja con su etiqueta y su nota</b>. Este juguete lo muestra sobre una mini-foto de 24 × 24: los mapas se calculan de verdad, con las mismas lupas; las notas de la cuadrícula están puestas a mano, para que se vea la lógica.</p>
+  <div class="camino" id="camino"></div>
+  <p class="sub" style="margin-top:10px">Dos cosas cambian de una capa a otra. <b>Qué mira la lupa:</b> la capa 1 mira píxeles, la 2 mira bordes, la 3 mira esquinas. Y <b>cuánto abarca:</b> la lupa crece (3 × 3 → 5 × 5 → 9 × 9), así que las capas profundas ven «todo el camión» y no solo una esquina. Ese es el salto de <i>bordes</i> a <i>cosa</i>.</p>
+  <div class="fila" style="margin-top:6px">
+    <div class="bloque"><canvas class="pix" id="cvCuad" width="288" height="288"></canvas><div class="rotulo">La cuadrícula: cada celda que ve algo <b>opina</b> —propone una caja y le pone nota—</div></div>
+    <div class="bloque" style="align-items:flex-start">
+      <div class="rotulo" style="text-align:left"><b>1 · El dial.</b> Descarta las opiniones con nota baja.</div>
+      <input type="range" id="dialOp" min="0" max="1" step="0.01" value="0" style="width:280px">
+      <div class="rotulo" style="text-align:left" id="dialOpTxt"></div>
+      <div class="rotulo" style="text-align:left; margin-top:8px"><b>2 · Quitar las repetidas.</b> Varias celdas opinan sobre el mismo objeto: se conserva la de mejor nota.</div>
+      <button class="accion ppal" id="btnNms">Quitar las repetidas</button>
+      <div class="rotulo" style="text-align:left" id="nmsTxt"></div>
+    </div>
+  </div>
+  <div class="estado" id="estadoOp"></div>
+</section>
+
+<section>
+  <div class="ficha">
+    <p><b>🧠 ¿Qué acaba de ver, en cinco frases?</b></p>
+    <ol>
+      <li><b>La foto es una planilla</b> de números; por eso una máquina puede leerla.</li>
+      <li><b>La red no mira la foto entera:</b> la recorre con lupas de 3 × 3 que multiplican, suman y dejan un mapa.</li>
+      <li><b>Las capas apilan mapas:</b> los bordes se vuelven esquinas, las esquinas partes, y al final aparece «auto», «persona», «casco» con su puntaje.</li>
+      <li><b>Entrenar las convoluciones descubre las características de la imagen:</b> con cada foto etiquetada, cada peso se ajusta por descenso de gradiente y retropropagación — así la red descubre por sí sola qué bordes, texturas y partes identifican cada objeto (y por eso etiquetar es el costo oculto de la visión).</li>
+      <li><b>El final es una cuadrícula de opiniones:</b> cada celda propone una caja con su nota; el dial descarta las débiles y, de las repetidas, se conserva la mejor (supresión de no máximos, NMS). Lo que queda es lo que vimos en el detector: qué hay, dónde y con cuánta confianza.</li>
+    </ol>
+    <div class="formula">YOLO hace todo esto en <b>una sola pasada</b>: por eso se llama <i>You Only Look Once</i>. Un detector real tiene decenas de capas y millones de pesos —y nadie le dijo qué buscar en cada capa: lo aprendió corrigiéndose con miles de fotos con cajas dibujadas.</div>
+    <details>
+      <summary>Nivel matemático: la operación, los pesos compartidos y el entrenamiento</summary>
+      <div class="det-body">
+        <p><b>1 · La operación.</b> Para cada posición <span class="fx">(r, c)</span> de la foto, la lupa calcula <span class="fx">s(r,c) = Σ<sub>i,j</sub> w<sub>ij</sub> · x(r+i, c+j) + b</span>, con <span class="fx">i, j ∈ {0,1,2}</span>. Es una correlación cruzada; en aprendizaje profundo se le llama «convolución». En esta página <span class="fx">b = 0</span> y no hay relleno de bordes, por eso el mapa mide 14 × 14.</p>
+        <p><b>2 · Pesos compartidos.</b> Los mismos nueve <span class="fx">w<sub>ij</sub></span> se usan en las 196 posiciones. Por eso una lupa tiene solo 9 parámetros aunque recorra toda la foto, y por eso lo que aprende en una esquina le sirve en otra.</p>
+        <p><b>3 · Lo que sigue a cada mapa.</b> Una activación no lineal (ReLU: <span class="fx">max(0, s)</span>) y, a veces, un <i>pooling</i> que se queda con el máximo de cada zona 2 × 2. Una capa con <span class="fx">K</span> lupas produce <span class="fx">K</span> mapas; la capa siguiente aplica lupas de <span class="fx">3 × 3 × K</span> que miran todos los mapas a la vez.</p>
+        <p><b>4 · El entrenamiento.</b> Se mide el error cuadrático medio entre lo que entrega y la respuesta correcta, y cada peso se corrige por descenso de gradiente: <span class="fx">w ← w − η · ∂error/∂w</span>. El paso 6 de esta página hace exactamente eso: el largo del paso <span class="fx">η</span> se calcula a partir de los propios ejemplos para que la corrección sea estable. En una red real el error se reparte hacia atrás por todas las capas (retropropagación).</p>
+        <p><b>5 · Detección.</b> La última capa de un detector entrega, para muchas posiciones, una caja (centro y tamaño), su clase y su confianza. Las versiones actuales de YOLO no usan «anclas» fijas y la última generación integra la supresión de cajas repetidas dentro del propio modelo.</p>
+        <p><b>6 · De los mapas a las cajas.</b> El detector divide la foto en una cuadrícula de <span class="fx">S × S</span> celdas (<span class="fx">S = 7</span> en el paper original de YOLO; las versiones actuales usan miles de posiciones en varios tamaños: la salida del modelo que corre en la demo real mide <span class="fx">1 × 84 × 8.400</span> para una foto de 640 × 640). Cada celda predice <span class="fx">B</span> cajas (<span class="fx">x, y, w, h</span> y una confianza) y <span class="fx">C</span> probabilidades de clase; la celda donde cae el <b>centro</b> del objeto es la responsable. La confianza es <span class="fx">Pr(objeto) × IoU(predicha, correcta)</span>; el puntaje final de una caja para la clase <span class="fx">i</span> es <span class="fx">Pr(clase<sub>i</sub> | objeto) × Pr(objeto) × IoU</span>. Después llega el umbral de confianza (<span class="fx">conf</span>, 0,25 por defecto) y la supresión de no máximos con un umbral de solapamiento (<span class="fx">iou</span>, 0,5 por defecto en la librería; la demo web usa 0,7). Para entrenar se comparan las cajas con las cajas dibujadas por personas: coordenadas, confianza de la caja responsable, confianza de las celdas sin objeto (con menor peso) y clases. El juguete del paso 7 calcula los mapas con una sola capa por etapa —bordes (lupa 3 × 3), esquinas, partes (5 × 5, ve 7 × 7 píxeles) y «aquí hay un objeto» (9 × 9, ve 15 × 15 píxeles)—; sus notas y cajas son ilustrativas: en una red real no se calculan con una regla fija, las aprende la red.</p>
+      </div>
+    </details>
+  </div>
+</section>
+
+<footer>ECEN753 · Diplomado en IA para la Dirección Estratégica, UNAB · Sesión 6 · Demo local, sin dependencias.</footer>
+
+<script>
+(function () {
+  "use strict";
+  const N = 16, OSCURO = 30, CLARO = 230, ESCALA = 4 * (CLARO - OSCURO); // 800: lo máximo que entrega la lupa de borde
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => String(n).replace("-", "−");
+
+  /* ---------- datos ---------- */
+  const formas = {
+    cuadrado: { nombre: "Cuadrado", hacer: function () { const a = new Uint8Array(N * N).fill(OSCURO); for (let r = 4; r <= 11; r++) for (let c = 4; c <= 11; c++) a[r * N + c] = CLARO; return a; } },
+    esquina: { nombre: "Esquina", hacer: function () { const a = new Uint8Array(N * N).fill(OSCURO); for (let r = 3; r <= 12; r++) for (let c = 5; c <= 7; c++) a[r * N + c] = CLARO; for (let r = 10; r <= 12; r++) for (let c = 8; c <= 12; c++) a[r * N + c] = CLARO; return a; } },
+    barra: { nombre: "Barra vertical", hacer: function () { const a = new Uint8Array(N * N).fill(OSCURO); for (let r = 0; r < N; r++) for (let c = 5; c <= 8; c++) a[r * N + c] = CLARO; return a; } }
+  };
+  const lupas = {
+    vertical: { nombre: "Borde vertical", k: [-1, 0, 1, -2, 0, 2, -1, 0, 1], busca: "cambia el color de izquierda a derecha" },
+    horizontal: { nombre: "Borde horizontal", k: [-1, -2, -1, 0, 0, 0, 1, 2, 1], busca: "cambia el color de arriba a abajo" },
+    mancha: { nombre: "Mancha aislada", k: [0, -1, 0, -1, 4, -1, 0, -1, 0], busca: "un punto distinto a todo lo que lo rodea" }
+  };
+  const M = N - 2; // el mapa mide 14 × 14
+
+  let forma = "cuadrado", lupa = "vertical", foto = formas[forma].hacer();
+
+  /* ---------- cálculos ---------- */
+  function convolucion(img, k) {
+    const out = new Float32Array(M * M);
+    for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) {
+      let s = 0;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) s += k[i * 3 + j] * img[(r + i) * N + c + j];
+      out[r * M + c] = s;
+    }
+    return out;
+  }
+  function pasoEn(img, k, r, c) {
+    let s = 0;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) s += k[i * 3 + j] * img[(r + i) * N + c + j];
+    return s;
+  }
+  function colorDe(v, esc) {
+    const a = Math.min(1, Math.abs(v) / (esc || ESCALA));
+    return v >= 0 ? "rgba(14,138,109," + a.toFixed(3) + ")" : "rgba(179,51,38," + a.toFixed(3) + ")";
+  }
+
+  /* ---------- dibujo ---------- */
+  function pintarFoto(cv, img, t, ventana) {
+    const x = cv.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const g = img[r * N + c]; x.fillStyle = "rgb(" + g + "," + g + "," + g + ")";
+      x.fillRect(c * t, r * t, t, t);
+    }
+    if (ventana) {
+      x.strokeStyle = "rgba(14,138,109,.35)"; x.lineWidth = 10;
+      x.strokeRect(ventana.c * t - 5, ventana.r * t - 5, 3 * t + 10, 3 * t + 10);
+      x.strokeStyle = "#0e8a6d"; x.lineWidth = 4;
+      x.strokeRect(ventana.c * t - 1, ventana.r * t - 1, 3 * t + 2, 3 * t + 2);
+    }
+  }
+  function pintarMapa(cv, mapa, t, opts) {
+    opts = opts || {};
+    const x = cv.getContext("2d");
+    let maxAbs = 0;
+    for (let i = 0; i < mapa.length; i++) if (Math.abs(mapa[i]) > maxAbs) maxAbs = Math.abs(mapa[i]);
+    const esc = opts.auto ? (maxAbs || 1) : (opts.adaptar ? Math.max(ESCALA, maxAbs) : ESCALA);
+    x.fillStyle = "#f6f5f3"; x.fillRect(0, 0, cv.width, cv.height);
+    for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) {
+      const v = mapa[r * M + c];
+      if (Math.abs(v) > 1e-3) { x.fillStyle = colorDe(v, esc); x.fillRect(c * t, r * t, t, t); }
+    }
+    // grilla sutil de las 14 × 14 celdas del mapa
+    x.strokeStyle = "rgba(30,42,46,.08)"; x.lineWidth = 1;
+    for (let k = 1; k < M; k++) {
+      x.beginPath(); x.moveTo(k * t + 0.5, 0); x.lineTo(k * t + 0.5, cv.height); x.stroke();
+      x.beginPath(); x.moveTo(0, k * t + 0.5); x.lineTo(cv.width, k * t + 0.5); x.stroke();
+    }
+    // contorno punteado de la figura original (píxeles claros en la zona interior 1..N-2)
+    if (opts.contorno !== false) {
+      x.save();
+      x.strokeStyle = "rgba(30,42,46,.38)"; x.lineWidth = 1.25; x.setLineDash([3, 2]);
+      const esClaro = (rr, cc) => rr >= 0 && rr < N && cc >= 0 && cc < N && foto[rr * N + cc] > 128;
+      for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) {
+        if (!esClaro(r + 1, c + 1)) continue;
+        if (!esClaro(r, c + 1)) { x.beginPath(); x.moveTo(c * t, r * t); x.lineTo((c + 1) * t, r * t); x.stroke(); }
+        if (!esClaro(r + 2, c + 1)) { x.beginPath(); x.moveTo(c * t, (r + 1) * t); x.lineTo((c + 1) * t, (r + 1) * t); x.stroke(); }
+        if (!esClaro(r + 1, c)) { x.beginPath(); x.moveTo(c * t, r * t); x.lineTo(c * t, (r + 1) * t); x.stroke(); }
+        if (!esClaro(r + 1, c + 2)) { x.beginPath(); x.moveTo((c + 1) * t, r * t); x.lineTo((c + 1) * t, (r + 1) * t); x.stroke(); }
+      }
+      x.restore();
+    }
+    if (maxAbs < 1 && opts.vacio) {
+      x.fillStyle = "rgba(255,255,255,.84)"; x.fillRect(10, cv.height / 2 - 22, cv.width - 20, 44);
+      x.fillStyle = "#5b6b70"; x.font = "bold 11.5px system-ui"; x.textAlign = "center";
+      x.fillText("0 en toda la foto", cv.width / 2, cv.height / 2 - 3);
+      x.font = "11px system-ui";
+      x.fillText(opts.vacio, cv.width / 2, cv.height / 2 + 13);
+    }
+  }
+  function grillaLupa(el, k) {
+    el.innerHTML = "";
+    for (let i = 0; i < 9; i++) {
+      const s = document.createElement("span");
+      s.textContent = (k[i] > 0 ? "+" : "") + fmt(k[i]);
+      s.className = k[i] > 0 ? "pos" : (k[i] < 0 ? "neg" : "");
+      el.appendChild(s);
+    }
+  }
+  function rejilla(el, n, cls) {
+    el.innerHTML = "";
+    for (let i = 0; i < n * n; i++) { const s = document.createElement("span"); s.className = cls; el.appendChild(s); }
+  }
+
+  /* ---------- 1: la foto ---------- */
+  function pintarNumeros() {
+    const el = $("grNumeros");
+    if (!el.childNodes.length) rejilla(el, N, "");
+    for (let i = 0; i < N * N; i++) {
+      const s = el.childNodes[i], claro = foto[i] > 128;
+      s.textContent = foto[i];
+      s.style.background = claro ? "#0e5c63" : "#f4f2ee";
+      s.style.color = claro ? "#fff" : "";
+    }
+  }
+
+  /* ---------- opciones ---------- */
+  function opciones(elId, datos, alElegir) {
+    const el = $(elId);
+    Object.keys(datos).forEach(function (clave) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = datos[clave].nombre; b.dataset.clave = clave;
+      b.addEventListener("click", function () { alElegir(clave); });
+      el.appendChild(b);
+    });
+  }
+  function marcar(elId, clave) {
+    Array.from($(elId).querySelectorAll("button")).forEach(function (b) { b.classList.toggle("activa", b.dataset.clave === clave); });
+  }
+
+  /* ---------- 3: el recorrido ---------- */
+  let pos = 0, anim = null, tUlt = 0, acum = 0;
+  const celdasMapa = function () { return $("grMapa").childNodes; };
+  function pasoMs() { return Math.max(15, 420 - parseInt($("vel").value, 10)); }
+  function detener() {
+    if (anim) { cancelAnimationFrame(anim); anim = null; }
+    acum = 0;
+    $("btnRecorrer").textContent = "Recorrer la foto";
+  }
+  function reiniciarRecorrido() {
+    detener();
+    pos = 0;
+    celdasMapa().forEach(function (s) { s.textContent = ""; s.className = "vacio"; s.style.background = ""; });
+    $("cuenta").textContent = "Presione «Paso a paso» para ver la cuenta del primer paso.";
+    $("estado").textContent = "";
+    pintarFoto($("cvRecorrido"), foto, 18, null);
+    $("btnPaso").disabled = false; $("btnRecorrer").disabled = false;
+  }
+  function unPaso() {
+    if (pos >= M * M) return false;
+    const r = Math.floor(pos / M), c = pos % M, k = lupas[lupa].k;
+    const v = pasoEn(foto, k, r, c);
+    const s = celdasMapa()[pos];
+    s.textContent = fmt(Math.round(v)); s.className = ""; s.style.background = colorDe(v); s.style.color = Math.abs(v) > ESCALA * 0.45 ? "#fff" : "";
+    pintarFoto($("cvRecorrido"), foto, 18, { r: r, c: c });
+    let linea = "";
+    for (let i = 0; i < 3; i++) {
+      const partes = [];
+      for (let j = 0; j < 3; j++) partes.push(foto[(r + i) * N + c + j] + "×(" + fmt(k[i * 3 + j]) + ")");
+      linea += partes.join(" + ") + (i < 2 ? "<br>" : "");
+    }
+    $("cuenta").innerHTML = "<b>Paso " + (pos + 1) + " de " + (M * M) + "</b> · ventanita en fila " + r + ", columna " + c + "<br>" + linea +
+      "<br>= <b>" + fmt(Math.round(v)) + "</b> → " + (Math.abs(v) < 1 ? "aquí no hay cambio de color: la lupa no encuentra su patrón" : "aquí sí lo encuentra");
+    pos++;
+    if (pos >= M * M) {
+      detener();
+      $("estado").innerHTML = "<b>Listo.</b> La lupa recorrió toda la foto y dejó su mapa. ¿Dónde están los números más grandes? Justo donde la foto cambia de la forma que esta lupa busca.";
+      $("btnPaso").disabled = true;
+    }
+    return true;
+  }
+  // acumula tiempo entre cuadros para que avance a ritmo parejo en monitores de 60, 120 o 144 Hz
+  function avanzar(ms) {
+    acum += Math.min(250, Math.max(0, ms));
+    const intervalo = pasoMs();
+    let pasos = 0, sigue = pos < M * M;
+    while (acum >= intervalo && sigue && pasos < 20) {
+      acum -= intervalo;
+      sigue = unPaso();
+      pasos++;
+    }
+    return pos < M * M;
+  }
+  function recorrer() {
+    if (pos >= M * M) reiniciarRecorrido();
+    $("btnRecorrer").textContent = "Pausar";
+    unPaso();
+    if (pos >= M * M) return;
+    tUlt = performance.now();
+    acum = 0;
+    const cuadro = function (t) {
+      const sigue = avanzar(t - tUlt);
+      tUlt = t;
+      if (sigue && anim !== null) anim = requestAnimationFrame(cuadro);
+      else detener();
+    };
+    anim = requestAnimationFrame(cuadro);
+  }
+  $("btnPaso").addEventListener("click", function () { detener(); unPaso(); });
+  $("btnRecorrer").addEventListener("click", function () { if (anim) detener(); else recorrer(); });
+  $("btnReiniciar").addEventListener("click", reiniciarRecorrido);
+
+  /* ---------- 4 y 5: mapas y capas ---------- */
+  function pintarMapas() {
+    const fila = $("filaMapas"); fila.innerHTML = "";
+    const caja = function (cv, titulo, sub) { const b = document.createElement("div"); b.className = "bloque"; b.appendChild(cv); const t = document.createElement("div"); t.className = "rotulo"; t.innerHTML = "<b>" + titulo + "</b><br>" + sub; b.appendChild(t); return b; };
+    Object.keys(lupas).forEach(function (clave) {
+      const cv = document.createElement("canvas"); cv.className = "pix"; cv.width = cv.height = M * 14;
+      const vac = clave === "horizontal" ? "esta figura no tiene bordes horiz." : "sin señal en esta figura";
+      pintarMapa(cv, convolucion(foto, lupas[clave].k), 14, { auto: clave === "mancha", vacio: vac });
+      fila.appendChild(caja(cv, lupas[clave].nombre, "busca: " + lupas[clave].busca));
+    });
+
+    const fc = $("filaCapas"); fc.innerHTML = "";
+    const gx = convolucion(foto, lupas.vertical.k), gy = convolucion(foto, lupas.horizontal.k);
+    const esq = new Float32Array(M * M);
+    for (let i = 0; i < M * M; i++) esq[i] = Math.min(Math.abs(gx[i]), Math.abs(gy[i]));
+    const c1 = document.createElement("canvas"); c1.className = "pix"; c1.width = c1.height = M * 14; pintarMapa(c1, gx, 14, { vacio: "sin bordes verticales" });
+    const c2 = document.createElement("canvas"); c2.className = "pix"; c2.width = c2.height = M * 14; pintarMapa(c2, gy, 14, { vacio: "sin bordes horizontales" });
+    const c3 = document.createElement("canvas"); c3.className = "pix"; c3.width = c3.height = M * 14; pintarMapa(c3, esq, 14, { auto: true, vacio: "esta figura no tiene esquinas" });
+    const flecha = function (txt) { const f = document.createElement("div"); f.style.cssText = "align-self:center;color:var(--tinta-suave);font-size:.86rem;text-align:center;padding:0 4px"; f.innerHTML = txt; return f; };
+    fc.appendChild(caja(c1, "Capa 1 · borde vertical", "mapa 1"));
+    fc.appendChild(caja(c2, "Capa 1 · borde horizontal", "mapa 2"));
+    fc.appendChild(flecha("la capa 2 mira<br>los dos mapas<br>y se queda donde<br>ambos son grandes →"));
+    fc.appendChild(caja(c3, "Capa 2 · esquina", "verde intenso = esquina"));
+  }
+
+  /* ---------- 6: entrenamiento ---------- */
+  // tres ejemplos etiquetados: cada mini-foto con el mapa «correcto» (el de la lupa de borde vertical)
+  const datosEnt = Object.keys(formas).map(function (c) { const im = formas[c].hacer(); return { img: im, obj: convolucion(im, lupas.vertical.k) }; });
+  function perdida(p, grad) {
+    let e = 0;
+    const n = datosEnt.length * M * M;
+    if (grad) grad.fill(0);
+    for (const d of datosEnt) {
+      const pred = convolucion(d.img, p);
+      for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) {
+        const diff = pred[r * M + c] - d.obj[r * M + c];
+        e += diff * diff;
+        if (grad) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) grad[i * 3 + j] += diff * d.img[(r + i) * N + c + j];
+      }
+    }
+    if (grad) for (let i = 0; i < 9; i++) grad[i] *= 2 / n;
+    return e / n;
+  }
+  // el error es cuadrático en los pesos: su mayor curvatura dice cuánto puede durar un paso sin que la corrección se pase
+  function curvaturaMax() {
+    const n = datosEnt.length * M * M;
+    let v = [1, 0.9, 1.1, 1.05, 0.95, 1.02, 0.98, 1.03, 0.97], lam = 0;
+    for (let it = 0; it < 40; it++) {
+      const hv = new Float64Array(9);
+      for (const d of datosEnt) for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) {
+        let dot = 0;
+        for (let i = 0; i < 9; i++) dot += v[i] * d.img[(r + Math.floor(i / 3)) * N + c + (i % 3)];
+        for (let i = 0; i < 9; i++) hv[i] += dot * d.img[(r + Math.floor(i / 3)) * N + c + (i % 3)];
+      }
+      let norma = 0;
+      for (let i = 0; i < 9; i++) { hv[i] *= 2 / n; norma += hv[i] * hv[i]; }
+      norma = Math.sqrt(norma);
+      if (norma === 0) break;
+      v = Array.from(hv, function (x) { return x / norma; });
+      lam = norma;
+    }
+    return lam;
+  }
+  let semilla = 7;
+  function alAzar() { semilla = (semilla * 1103515245 + 12345) % 2147483648; return semilla / 2147483648; }
+  let pesos = [], errInicial = 1, correcciones = 0, eta = 0, animEnt = null;
+  function corregir() {
+    const g = new Float64Array(9);
+    perdida(pesos, g);
+    for (let i = 0; i < 9; i++) pesos[i] -= eta * g[i];
+    correcciones++;
+  }
+  function pintarEntrenamiento() {
+    grillaLupa($("gLupaEnt"), pesos.map(function (p) { return Math.round(p * 100) / 100; }));
+    pintarMapa($("cvEnt"), convolucion(foto, pesos), 14, { adaptar: true });
+    pintarMapa($("cvObjetivo"), convolucion(foto, lupas.vertical.k), 14);
+    const rel = Math.sqrt(Math.max(1e-12, perdida(pesos)) / errInicial);
+    $("errBarra").style.width = Math.max(0.5, rel * 100) + "%";
+    $("errTexto").textContent = "error: " + (rel * 100).toFixed(1) + "% del inicial";
+    $("pasoTexto").textContent = "corrección " + correcciones;
+  }
+  function reiniciarEntrenamiento() {
+    if (animEnt) { cancelAnimationFrame(animEnt); animEnt = null; }
+    pesos = Array.from({ length: 9 }, function () { return Math.round((alAzar() * 4 - 2) * 100) / 100; });
+    errInicial = Math.max(1e-6, perdida(pesos));
+    correcciones = 0;
+    eta = 1.5 / Math.max(1e-9, curvaturaMax());
+    pintarEntrenamiento();
+    $("btnEntrenar").disabled = false; $("btnEntrenar").textContent = "Entrenar esta lupa";
+  }
+  function vueltasDeEntrenamiento() {
+    for (let i = 0; i < 12; i++) corregir();
+    pintarEntrenamiento();
+    if (correcciones < 4000 && perdida(pesos) > errInicial * 1e-7) animEnt = requestAnimationFrame(vueltasDeEntrenamiento);
+    else { animEnt = null; $("btnEntrenar").textContent = "Entrenada"; $("btnEntrenar").disabled = true; }
+  }
+  $("btnEntrenar").addEventListener("click", function () {
+    if (animEnt) return;
+    $("btnEntrenar").textContent = "Entrenando…";
+    animEnt = requestAnimationFrame(vueltasDeEntrenamiento);
+  });
+  $("btnAzar").addEventListener("click", reiniciarEntrenamiento);
+
+  /* ---------- 7: de los mapas a la caja ---------- */
+  // Juguete: la misma operación de convolución, encadenada, hasta llegar a una caja.
+  const T = 24, G = 4, CELDA = T / G, RF = 7; // foto de 24 × 24; cuadrícula de 4 × 4; la última lupa ve 15 × 15 píxeles (±7)
+  function fotoCamion() {
+    const a = new Uint8Array(T * T).fill(OSCURO);
+    const poner = function (r0, r1, c0, c1, v) { for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) a[r * T + c] = v; };
+    poner(9, 15, 1, 11, CLARO);    // caja de carga
+    poner(7, 15, 12, 17, CLARO);   // cabina
+    poner(8, 10, 14, 16, OSCURO);  // parabrisas
+    poner(16, 18, 3, 4, CLARO);    // rueda trasera
+    poner(16, 18, 13, 14, CLARO);  // rueda delantera
+    for (let r = 18; r < T; r++) for (let c = 18; c < T; c++) if ((r + c) % 2 === 0) a[r * T + c] = CLARO; // una mancha con textura, lejos: la falsa alarma
+    return a;
+  }
+  function convCuadrada(img, n, k, ks) {
+    const m = n - ks + 1, out = new Float32Array(m * m);
+    for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) {
+      let s = 0;
+      for (let i = 0; i < ks; i++) for (let j = 0; j < ks; j++) s += k[i * ks + j] * img[(r + i) * n + c + j];
+      out[r * m + c] = s;
+    }
+    return out;
+  }
+  const unos = (n) => new Array(n * n).fill(1);
+  const maxDe = (m) => { let v = 0; for (let i = 0; i < m.length; i++) if (m[i] > v) v = m[i]; return v; };
+  const camino = (function () {
+    const img = fotoCamion(), n1 = T - 2;
+    const gx = convCuadrada(img, T, lupas.vertical.k, 3), gy = convCuadrada(img, T, lupas.horizontal.k, 3);
+    const bordes = new Float32Array(n1 * n1), esq = new Float32Array(n1 * n1);
+    for (let i = 0; i < n1 * n1; i++) { bordes[i] = Math.abs(gx[i]) + Math.abs(gy[i]); esq[i] = Math.min(Math.abs(gx[i]), Math.abs(gy[i])); }
+    const partes = convCuadrada(esq, n1, unos(5), 5), n3 = n1 - 4;     // cada valor ve 7 × 7 píxeles
+    const objeto = convCuadrada(partes, n3, unos(9), 9), n4 = n3 - 8;  // cada valor ve 15 × 15 píxeles
+    return { img: img, bordes: bordes, esq: esq, partes: partes, objeto: objeto, n1: n1, n3: n3, n4: n4 };
+  })();
+  // Las opiniones por celda (fila, columna): nota y caja propuesta. En una red real las aprenden las últimas capas;
+  // aquí están puestas a mano con una regla simple: cuanto más cerca está la celda del centro del objeto, más alta es su nota.
+  const OPINIONES = [
+    { i: 1, j: 0, nota: 0.41, caja: [1, 7, 17, 19] },
+    { i: 1, j: 1, nota: 0.86, caja: [1, 7, 18, 19] },
+    { i: 1, j: 2, nota: 0.62, caja: [2, 7, 18, 19] },
+    { i: 2, j: 0, nota: 0.55, caja: [1, 8, 17, 19] },
+    { i: 2, j: 1, nota: 0.95, caja: [1, 7, 18, 19] },
+    { i: 2, j: 2, nota: 0.74, caja: [2, 7, 18, 19] },
+    { i: 3, j: 3, nota: 0.14, caja: [18, 18, 24, 24] }  // la mancha con textura del fondo: la falsa alarma
+  ];
+  const opiniones = () => OPINIONES;
+  const cajaDe = (op) => op.caja;
+  function iouPx(a, b) {
+    const an = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const aa = (a[2] - a[0]) * (a[3] - a[1]), bb = (b[2] - b[0]) * (b[3] - b[1]);
+    return an / (aa + bb - an + 1e-9);
+  }
+  // de las opiniones que se solapan sobre lo mismo, se conserva la de mejor nota
+  function conservar(ops) {
+    const vivas = [];
+    ops.slice().sort(function (x, y) { return y.nota - x.nota; }).forEach(function (o) {
+      const caja = cajaDe(o);
+      if (!vivas.some(function (v) { return iouPx(v.caja, caja) > 0.5; })) vivas.push({ op: o, caja: caja });
+    });
+    return vivas;
+  }
+  function pintarCamion(cv, t) {
+    const x = cv.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height);
+    for (let r = 0; r < T; r++) for (let c = 0; c < T; c++) { const g = camino.img[r * T + c]; x.fillStyle = "rgb(" + g + "," + g + "," + g + ")"; x.fillRect(c * t, r * t, t, t); }
+  }
+  function pintarMapaEnFoto(cv, mapa, n, off, t) {
+    const x = cv.getContext("2d"), maxv = maxDe(mapa) || 1;
+    x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height);
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const v = Math.abs(mapa[r * n + c]) / maxv;
+      if (v > 0.02) { x.fillStyle = "rgba(14,138,109," + Math.min(1, v).toFixed(3) + ")"; x.fillRect((c + off) * t, (r + off) * t, t, t); }
+    }
+  }
+  function pintarCaja(cv, caja, color, ancho, texto) {
+    const x = cv.getContext("2d"), t = cv.width / T;
+    x.lineWidth = ancho; x.strokeStyle = color;
+    x.strokeRect(caja[0] * t + 1, caja[1] * t + 1, (caja[2] - caja[0]) * t - 2, (caja[3] - caja[1]) * t - 2);
+    if (texto) {
+      x.font = "bold 12px system-ui"; x.textAlign = "left";
+      const w = x.measureText(texto).width + 8, ty = Math.max(0, caja[1] * t - 16);
+      x.fillStyle = "rgba(30,20,60,.85)"; x.fillRect(caja[0] * t, ty, w, 17);
+      x.fillStyle = "#fff"; x.fillText(texto, caja[0] * t + 4, ty + 13);
+    }
+  }
+  function pintarCamino() {
+    const fila = $("camino"); fila.innerHTML = "";
+    const t = 9;
+    const nuevo = function () { const cv = document.createElement("canvas"); cv.className = "pix"; cv.width = cv.height = T * t; return cv; };
+    const panel = function (cv, titulo, sub) { const b = document.createElement("div"); b.className = "bloque"; b.appendChild(cv); const l = document.createElement("div"); l.className = "rotulo"; l.innerHTML = "<b>" + titulo + "</b><br>" + sub; b.appendChild(l); fila.appendChild(b); };
+    const flecha = function () { const f = document.createElement("div"); f.className = "flecha"; f.textContent = "→"; fila.appendChild(f); };
+    const dc = function (n) { return String(n).replace(".", ","); };
+    let cv = nuevo(); pintarCamion(cv, t); panel(cv, "La foto", "24 × 24 píxeles"); flecha();
+    cv = nuevo(); pintarMapaEnFoto(cv, camino.bordes, camino.n1, 1, t); panel(cv, "Capa 1 · bordes", "lupa 3 × 3 sobre píxeles"); flecha();
+    cv = nuevo(); pintarMapaEnFoto(cv, camino.esq, camino.n1, 1, t); panel(cv, "Capa 2 · esquinas", "junta el borde vertical con el horizontal"); flecha();
+    cv = nuevo(); pintarMapaEnFoto(cv, camino.partes, camino.n3, 3, t); panel(cv, "Capa 3 · partes", "lupa 5 × 5 sobre esquinas · ve 7 × 7"); flecha();
+    cv = nuevo(); pintarMapaEnFoto(cv, camino.objeto, camino.n4, RF, t); panel(cv, "Capa 4 · «aquí hay un objeto»", "lupa 9 × 9 sobre partes · ve 15 × 15"); flecha();
+    cv = nuevo(); pintarCamion(cv, t);
+    conservar(opiniones().filter(function (o) { return o.nota >= 0.25; })).forEach(function (v) { pintarCaja(cv, v.caja, "#e08a1e", 3, "camioneta " + dc(v.op.nota.toFixed(2))); });
+    panel(cv, "La caja", "tras el dial y quitar las repetidas");
+  }
+  let dialOp = 0, sinRepetidas = false;
+  function pintarCuadricula() {
+    const cv = $("cvCuad"), t = cv.width / T, x = cv.getContext("2d"), dc = function (n) { return String(n).replace(".", ","); };
+    pintarCamion(cv, t);
+    const ops = opiniones(), activas = ops.filter(function (o) { return o.nota >= dialOp; });
+    const vivas = sinRepetidas ? conservar(activas) : [];
+    x.font = "bold 12px system-ui"; x.textAlign = "center"; x.lineJoin = "round";
+    ops.forEach(function (o) {
+      const pasa = o.nota >= dialOp, bx = o.j * CELDA * t, by = o.i * CELDA * t, bs = CELDA * t;
+      x.fillStyle = pasa ? "rgba(14,138,109,.30)" : "rgba(120,120,120,.12)";
+      x.fillRect(bx, by, bs, bs);
+      const txt = dc(o.nota.toFixed(2));
+      x.lineWidth = 3; x.strokeStyle = "rgba(30,42,46,.85)"; x.strokeText(txt, bx + bs / 2, by + 16);
+      x.fillStyle = pasa ? "#fff" : "#a9a9a9"; x.fillText(txt, bx + bs / 2, by + 16);
+    });
+    x.strokeStyle = "rgba(255,255,255,.6)"; x.lineWidth = 1;
+    for (let k = 1; k < G; k++) {
+      x.beginPath(); x.moveTo(k * CELDA * t, 0); x.lineTo(k * CELDA * t, cv.height); x.stroke();
+      x.beginPath(); x.moveTo(0, k * CELDA * t); x.lineTo(cv.width, k * CELDA * t); x.stroke();
+    }
+    if (sinRepetidas) {
+      activas.forEach(function (o) { if (!vivas.some(function (v) { return v.op === o; })) pintarCaja(cv, cajaDe(o), "rgba(130,130,130,.75)", 2, null); });
+      vivas.forEach(function (v) { pintarCaja(cv, v.caja, "#e08a1e", 4, "camioneta " + dc(v.op.nota.toFixed(2))); });
+    } else {
+      activas.forEach(function (o) { pintarCaja(cv, cajaDe(o), "#e08a1e", 2, null); });
+    }
+    $("dialOpTxt").textContent = "Dial en " + dc(dialOp.toFixed(2)) + " → quedan " + activas.length + " de " + ops.length + " opiniones.";
+    $("nmsTxt").textContent = sinRepetidas
+      ? "Quedan " + vivas.length + (vivas.length === 1 ? " caja." : " cajas.")
+      : (activas.length === 0 ? "Primero baje el dial: con el dial tan alto no queda ninguna opinión." : "Ahora hay " + activas.length + " cajas solapadas sobre el mismo objeto.");
+    const debiles = ops.length - activas.length;
+    $("estadoOp").innerHTML = sinRepetidas
+      ? "<b>Listo.</b> Una caja por objeto, con su etiqueta y su nota. Esto, a gran escala, es lo que hizo el detector con la foto del bus."
+      : (dialOp < 0.05
+        ? "Con el dial en 0 se ven todas las opiniones, incluso las débiles sobre la mancha del fondo. <b>Suba el dial a 0,25.</b>"
+        : (debiles > 0 ? "El dial borró " + debiles + " opinión" + (debiles === 1 ? "" : "es") + " débil" + (debiles === 1 ? "" : "es") + ". Pero varias celdas siguen opinando lo mismo. <b>Pulse «Quitar las repetidas».</b>"
+          : "Todas las opiniones que quedan son fuertes, pero varias hablan del mismo objeto. <b>Pulse «Quitar las repetidas».</b>"));
+  }
+  $("dialOp").addEventListener("input", function () { dialOp = parseFloat(this.value); pintarCuadricula(); });
+  $("btnNms").addEventListener("click", function () { sinRepetidas = !sinRepetidas; this.textContent = sinRepetidas ? "Deshacer" : "Quitar las repetidas"; pintarCuadricula(); });
+
+  /* ---------- armado ---------- */
+  function refrescar() {
+    foto = formas[forma].hacer();
+    pintarFoto($("cvFoto"), foto, 18, null);
+    pintarNumeros();
+    grillaLupa($("gLupa"), lupas[lupa].k);
+    $("rotLupa").textContent = "Lupa: " + lupas[lupa].nombre + " · busca: " + lupas[lupa].busca;
+    reiniciarRecorrido();
+    pintarMapas();
+    reiniciarEntrenamiento();
+  }
+  function elegirForma(clave) {
+    forma = clave;
+    ["opForma", "opForma4", "opForma5"].forEach(function (id) { marcar(id, clave); });
+    refrescar();
+  }
+  ["opForma", "opForma4", "opForma5"].forEach(function (id) { opciones(id, formas, elegirForma); });
+  opciones("opLupa", lupas, function (clave) { lupa = clave; marcar("opLupa", clave); refrescar(); });
+  ["opForma", "opForma4", "opForma5"].forEach(function (id) { marcar(id, forma); });
+  marcar("opLupa", lupa);
+  rejilla($("grMapa"), M, "vacio");
+  refrescar();
+  pintarCamino();
+  pintarCuadricula();
+  // acceso de prueba (no afecta el uso de la página)
+  window.__demo = {
+    avanzar: avanzar,
+    entrenarDeUnaVez: function (n) { for (let i = 0; i < n; i++) corregir(); pintarEntrenamiento(); return { rel: perdida(pesos) / errInicial, pesos: pesos.map(function (p) { return +p.toFixed(3); }), eta: eta, n: correcciones }; },
+    elegir: function (f, l) { forma = f; lupa = l; marcar("opForma", f); marcar("opLupa", l); refrescar(); },
+    camino: function () {
+      const ops = opiniones();
+      return {
+        opiniones: ops.map(function (o) { return { celda: [o.i, o.j], nota: +o.nota.toFixed(3), caja: cajaDe(o) }; }),
+        regiones: { bordes: camino.n1, esquinas: camino.n1, partes: camino.n3, objeto: camino.n4 },
+        mapas: { partes: Array.from(camino.partes).map(function (v) { return Math.round(v); }), objeto: Array.from(camino.objeto).map(function (v) { return Math.round(v); }) }
+      };
+    },
+    dial: function (v) { const d = $("dialOp"); d.value = String(v); d.dispatchEvent(new Event("input")); return $("dialOpTxt").textContent; },
+    quitarRepetidas: function (on) { if (sinRepetidas !== on) $("btnNms").click(); return $("nmsTxt").textContent + " " + $("estadoOp").textContent; }
+  };
+  window.__demoLista = true;
+})();
+</script>
+</body>
+</html>
